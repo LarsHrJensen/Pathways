@@ -8,6 +8,7 @@ import { WikidataGroupHoverInfo } from '../models/wikidata-group-hover-info';
 import { SearchResult } from '../models/search';
 import { Album } from '../models/album';
 import { Producer } from '../models/producer';
+import { Production } from '../models/production';
 
 @Injectable({
     providedIn: 'root'
@@ -24,10 +25,16 @@ export class MusicBrainzApiService {
     }
 
     getAlbumProducers(albumMbid: string): Observable<Producer[]> {
-    return this.http.get<Producer[]>(
-        `${this.apiUrl}/albums/${albumMbid}/producers`
-    );
-}
+        return this.http.get<Producer[]>(
+            `${this.apiUrl}/albums/${albumMbid}/producers`
+        );
+    }
+
+    getProductions(artistId: string): Observable<Production[]> {
+        return this.http.get<Production[]>(
+            `${this.apiUrl}/productions/${artistId}`
+        );
+    }
 
     getArtist(artist: string): Observable<MusicBrainzArtist> {
         return this.http.get<MusicBrainzArtist>(

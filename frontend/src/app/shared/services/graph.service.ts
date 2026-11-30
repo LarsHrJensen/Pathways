@@ -3,6 +3,7 @@ import Graph from 'graphology';
 import { Track } from '../models/track';
 import { ArtistRelation } from '../models/artist-relation';
 import { Album } from '../models/album';
+import { Production } from '../models/production';
 
 @Injectable({
   providedIn: 'root',
@@ -122,7 +123,7 @@ export class GraphService {
   addAlbumNode(
     graph: Graph,
     sourceNodeId: string,
-    album: Album,
+    album: Album | Production,
     index: number,
     total: number,
     directionAngle?: number
@@ -156,10 +157,22 @@ export class GraphService {
       y = sourceAttributes['y'] + Math.sin(alternativeAngle) * radius;
     }
 
+    const labelParts: string[] = [];
+
+    if ('artistName' in album) {
+      labelParts.push(album.artistName);
+    }
+
+    if (album.releaseYear !== null) {
+      labelParts.push(album.releaseYear.toString());
+    }
+
+    const label = labelParts.length > 0
+      ? `${album.albumName} (${labelParts.join(', ')})`
+      : album.albumName;
+
     graph.addNode(album.albumId, {
-      label: album.releaseYear !== null
-        ? `${album.albumName} (${album.releaseYear})`
-        : album.albumName,
+      label: label,
       x: x,
       y: y,
       size: 4,
@@ -283,7 +296,7 @@ export class GraphService {
     graph: Graph,
     sourceNodeId: string,
     category: string,
-    relations: ArtistRelation[] | null,
+    relations: ArtistRelation[] | Production[] | null,
     index: number,
     total: number
   ): void {

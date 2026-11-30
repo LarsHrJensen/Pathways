@@ -101,6 +101,14 @@ public class MusicController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("productions/{mbid:guid}")]
+    public async Task<IActionResult> GetProductions(Guid mbid)
+    {
+        var result = await _musicBrainzService.GetProductionsAsync(mbid);
+
+        return Ok(result);
+    }
+
     [HttpGet("wikidata/{wikidataId}")]
     public async Task<IActionResult> GetWikidataArtist(string wikidataId)
     {

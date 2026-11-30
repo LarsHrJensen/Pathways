@@ -20,6 +20,8 @@ import { ArtistRelation } from '../shared/models/artist-relation';
 import { WikidataArtistHoverInfo } from '../shared/models/wikidata-artist-hover-info';
 import { WikidataGroupHoverInfo } from '../shared/models/wikidata-group-hover-info';
 import { SearchResult } from '../shared/models/search';
+import { forkJoin, of } from 'rxjs';
+import { Production } from '../shared/models/production';
 
 @Component({
   selector: 'app-graph',
@@ -281,10 +283,129 @@ export class GraphComponent implements AfterViewInit {
             'artistType'
         );
 
-        this.musicbrainzApiService
+        forkJoin({
+            relations: this.musicbrainzApiService
+                .getArtistRelations(nodeId),
+
+            productions: artistType === 'Person'
+                ? this.musicbrainzApiService.getProductions(nodeId)
+                : of([])
+        }).subscribe({
+            next: ({ relations, productions }) => {
+
+                const originArtistId = this.graph!.getNodeAttribute(
+                    nodeId,
+                    'originArtistId'
+                );
+
+                if (artistType === 'Person') {
+
+                    const projectRelations =
+                        this.getProjectRelations(relations)
+                            .filter(relation =>
+                                relation.artistId !== originArtistId
+                            );
+
+                    const categories = [
+                        {
+                            name: 'Projects',
+                            relations: projectRelations
+                        },
+                        {
+                            name: 'Productions',
+                            relations: productions
+                        }
+                    ].filter(category =>
+                        category.relations.length > 0
+                    );
+
+                    categories.forEach((category, index) => {
+                        this.graphService.addCategoryNode(
+                            this.graph!,
+                            nodeId,
+                            category.name,
+                            category.relations,
+                            index,
+                            categories.length
+                        );
+                    });
+
+                } else if (artistType === 'Group') {
+
+                    const projectRelations =
+                        this.getGroupProjectRelations(relations)
+                            .filter(relation =>
+                                relation.artistId !== originArtistId
+                            );
+
+                    const bandMemberRelations =
+                        this.getBandMemberRelations(relations);
+
+                    const categories = [
+                        {
+                            name: 'Projects',
+                            relations: projectRelations
+                        },
+                        {
+                            name: 'Band Members',
+                            relations: bandMemberRelations
+                        },
+                        {
+                            name: 'Albums',
+                            relations: null
+                        }
+                    ].filter(category =>
+                        category.name === 'Albums' ||
+                        (category.relations?.length ?? 0) > 0
+                    );
+
+                    categories.forEach((category, index) => {
+                        this.graphService.addCategoryNode(
+                            this.graph!,
+                            nodeId,
+                            category.name,
+                            category.relations,
+                            index,
+                            categories.length
+                        );
+                    });
+                }
+
+                this.graph!.setNodeAttribute(
+                    nodeId,
+                    'relationLoaded',
+                    true
+                );
+            },
+            error: error => {
+                console.error('Failed to load artist categories:', error);
+
+                this.graph!.setNodeAttribute(
+                    nodeId,
+                    'expanded',
+                    false
+                );
+            }
+        });
+    }
+
+        /* this.musicbrainzApiService
             .getArtistRelations(nodeId)
             .subscribe({
                 next: relations => {
+
+                    console.log('=== Artist Debug ===');
+
+                    console.log(
+                        'Artist:',
+                        this.graph!.getNodeAttribute(nodeId, 'labe')
+                    );
+
+                    console.log('Artist Id:', nodeId);
+                    console.log('Artist type:', artistType);
+                    console.log('Total relations:', relations.length);
+
+                    console.table(relations);
 
                     const originArtistId = this.graph!.getNodeAttribute(
                         nodeId,
@@ -369,7 +490,7 @@ export class GraphComponent implements AfterViewInit {
                     this.graph!.setNodeAttribute(nodeId, 'expanded', false);
                 }
             });
-    }
+    } */
 
     private loadAlbumNodes(
         categoryNodeId: string,
@@ -462,6 +583,43 @@ export class GraphComponent implements AfterViewInit {
             });
     }
 
+    private loadProductionNodes(nodeId: string): void {
+
+        const productions: Production[] =
+            this.graph!.getNodeAttribute(nodeId, 'relations');
+
+        const parentNodeId =
+            this.graph!.getNodeAttribute(nodeId, 'parentNodeId');
+
+        const parentAttributes =
+            this.graph!.getNodeAttributes(parentNodeId);
+
+        const sourceAttributes =
+            this.graph!.getNodeAttributes(nodeId);
+
+        const directionAngle = Math.atan2(
+            sourceAttributes['y'] - parentAttributes['y'],
+            sourceAttributes['x'] - parentAttributes['x']
+        );
+
+        productions.forEach((production, index) => {
+
+            this.graphService.addAlbumNode(
+                this.graph!,
+                nodeId,
+                production,
+                index,
+                productions.length,
+                directionAngle
+            );
+
+            this.graph!.mergeEdge(
+                nodeId,
+                production.albumId
+            );
+        });
+    }
+
     private handleCategoryClick(nodeId: string): void {
 
         const categoryName = this.graph!.getNodeAttribute(
@@ -487,6 +645,11 @@ export class GraphComponent implements AfterViewInit {
 
             this.loadProducerNodes(nodeId, albumId);
             return;
+
+        if (categoryName === 'Productions') {
+            this.loadProductionNodes(nodeId);
+            return;
+}
 }
 
         const relations: ArtistRelation[] =

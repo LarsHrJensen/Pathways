@@ -33,6 +33,11 @@ public class MusicBrainzService
         return await _repository.GetAlbumProducersAsync(albumMbid);
     }
 
+    public async Task<List<ProductionDto>> GetProductionsAsync(Guid artistId)
+    {
+        return await _repository.GetProductionsAsync(artistId);
+    }
+
     public async Task<Artist> SearchArtistAsync(string artist)
     {
 

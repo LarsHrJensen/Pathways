@@ -67,6 +67,143 @@ public class MusicBrainzRepository : IMusicBrainzRepository
         return albums;
     }
 
+    public async Task<List<ProductionDto>> GetProductionsAsync(Guid artistId)
+    {
+        var productions = new List<ProductionDto>();
+
+        const string sql = """
+        WITH selected_artist AS (
+            SELECT id
+            FROM musicbrainz.artist
+            WHERE gid = $1
+        ),
+
+        productions AS (
+
+            -- Producer relations on release group level
+            SELECT ar.entity1 AS release_group
+            FROM selected_artist a
+            JOIN musicbrainz.l_artist_release_group ar
+                ON ar.entity0 = a.id
+            JOIN musicbrainz.link l
+                ON l.id = ar.link
+            JOIN musicbrainz.link_type lt
+                ON lt.id = l.link_type
+            WHERE lt.name = 'producer'
+
+            UNION
+
+            -- Producer relations on release level
+            SELECT r.release_group
+            FROM selected_artist a
+            JOIN musicbrainz.l_artist_release ar
+                ON ar.entity0 = a.id
+            JOIN musicbrainz.release r
+                ON r.id = ar.entity1
+            JOIN musicbrainz.link l
+                ON l.id = ar.link
+            JOIN musicbrainz.link_type lt
+                ON lt.id = l.link_type
+            WHERE lt.name = 'producer'
+
+            UNION
+
+            -- Producer relations on recording level
+            SELECT r.release_group
+            FROM selected_artist a
+            JOIN musicbrainz.l_artist_recording ar
+                ON ar.entity0 = a.id
+            JOIN musicbrainz.track t
+                ON t.recording = ar.entity1
+            JOIN musicbrainz.medium m
+                ON m.id = t.medium
+            JOIN musicbrainz.release r
+                ON r.id = m.release
+            JOIN musicbrainz.link l
+                ON l.id = ar.link
+            JOIN musicbrainz.link_type lt
+                ON lt.id = l.link_type
+            WHERE lt.name = 'producer'
+        ),
+
+        -- Combine both sources of release dates
+        release_dates AS (
+            SELECT release, date_year
+            FROM musicbrainz.release_country
+
+            UNION ALL
+
+            SELECT release, date_year
+            FROM musicbrainz.release_unknown_country
+        )
+
+        SELECT
+            rg.gid AS album_id,
+            rg.name AS album_name,
+            ac.name AS artist_name,
+            MIN(rd.date_year) AS release_year
+        FROM productions p
+        JOIN musicbrainz.release_group rg
+            ON rg.id = p.release_group
+        JOIN musicbrainz.artist_credit ac
+            ON ac.id = rg.artist_credit
+        JOIN musicbrainz.release r
+            ON r.release_group = rg.id
+        JOIN musicbrainz.release_status rs
+            ON rs.id = r.status
+        LEFT JOIN release_dates rd
+            ON rd.release = r.id
+
+        -- Include albums and EPs
+        WHERE rg.type IN (1, 3)
+
+            -- Include official releases only
+            AND rs.name = 'Official'
+
+            -- Exclude secondary release group types
+            AND NOT EXISTS (
+                SELECT 1
+                FROM musicbrainz.release_group_secondary_type_join st
+                WHERE st.release_group = rg.id
+            )
+
+            -- Exclude the producer's own solo releases
+            AND NOT EXISTS (
+                SELECT 1
+                FROM musicbrainz.artist_credit_name acn
+                JOIN selected_artist a
+                    ON a.id = acn.artist
+                WHERE acn.artist_credit = rg.artist_credit
+                    AND ac.artist_count = 1
+            )
+
+        GROUP BY rg.gid, rg.name, ac.name
+        ORDER BY release_year NULLS LAST, rg.name;
+        """;
+
+        await using var command = _dataSource.CreateCommand(sql);
+
+        command.Parameters.Add(
+            new NpgsqlParameter { Value = artistId }
+        );
+
+        await using var reader = await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            productions.Add(new ProductionDto(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.IsDBNull(3)
+                    ? null
+                    : reader.GetInt32(3)
+            ));
+        }
+
+        return productions;
+    }
+
     public async Task<List<ProducerDto>> GetAlbumProducersAsync(Guid albumMbid)
     {
         const string sql = """
