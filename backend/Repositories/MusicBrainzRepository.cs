@@ -24,6 +24,7 @@ public class MusicBrainzRepository : IMusicBrainzRepository
                 t.name as artist_type,
                     CASE
                     when a.name ilike $1 THEN 1
+                    when a.name ilike ('The ' || $1) THEN 1
                     when a.name ilike ($1 || '%') THEN 2
                     else 3
                 END AS relevance,
@@ -57,7 +58,8 @@ public class MusicBrainzRepository : IMusicBrainzRepository
             {
                 Id = reader.GetGuid(1).ToString(),
                 Name = reader.GetString(2),
-                Type = reader.IsDBNull(3) ? null : reader.GetString(3)
+                Type = reader.IsDBNull(3) ? null : reader.GetString(3),
+                Comment = reader.GetString(6)
             });
         }
 

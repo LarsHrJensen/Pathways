@@ -67,6 +67,9 @@ export class Search implements OnInit{
   }
 
   selectResult(result: SearchResult): void {
+    this.searchTerm = result.name;
+    this.searchResults = [];
+
     this.resultSelected.emit(result);
     console.log('Selected search result: ', result);
     

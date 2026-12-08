@@ -5,11 +5,16 @@
       (ngModelChange)="search($event)"
       placeholder="Search artists, bands, producers, album, etc...">
 
-    <div class="search-results">
-      @for (artist of searchResults; track artist.id) {
-        <p (click)="selectResult(artist)">
-          {{ artist.name }} - {{ artist.type }}
-        </p>
+<div class="search-results">
+  @for (artist of searchResults; track artist.id) {
+  <p (click)="selectResult(artist)">
+    <strong>{{ artist.name }}</strong>
+    <span class="artist-details">
+      {{ artist.type }}
+      @if (artist.comment) {
+      · {{ artist.comment }}
       }
-    </div>
+    </span>
+  </p>
+  }
 </div>
