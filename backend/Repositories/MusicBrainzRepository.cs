@@ -12,6 +12,58 @@ public class MusicBrainzRepository : IMusicBrainzRepository
         _dataSource = dataSource;
     }
 
+    public async Task<List<SearchResult>> SearchArtistAsync(string query)
+    {
+        var searchResults = new List<SearchResult>();
+
+        const string sql = """
+            SELECT
+                a.id as internal_id,
+                a.gid as mbid,
+                a.name,
+                t.name as artist_type,
+                    CASE
+                    when a.name ilike $1 THEN 1
+                    when a.name ilike ($1 || '%') THEN 2
+                    else 3
+                END AS relevance,
+                COUNT(DISTINCT rg.id) AS release_count,
+                a.comment
+            FROM musicbrainz.artist a
+            LEFT JOIN musicbrainz.artist_type t
+                ON a.type = t.id
+            LEFT JOIN musicbrainz.artist_credit_name acn
+                ON a.id = acn.artist
+            LEFT JOIN musicbrainz.release_group rg
+                ON acn.artist_credit = rg.artist_credit
+            WHERE a.name ilike ('%' || $1 || '%')
+            group by a.id, a.gid, a.name, t.name, a.comment
+            order by relevance asc, release_count desc, a.name asc
+            limit 10;
+
+        """;
+
+        await using var command = _dataSource.CreateCommand(sql);
+
+        command.Parameters.Add(
+            new NpgsqlParameter { Value = query }
+        );
+
+        await using var reader = await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            searchResults.Add(new SearchResult
+            {
+                Id = reader.GetGuid(1).ToString(),
+                Name = reader.GetString(2),
+                Type = reader.IsDBNull(3) ? null : reader.GetString(3)
+            });
+        }
+
+        return searchResults;
+    }
+
     public async Task<List<AlbumDto>> GetAlbumsAsync (Guid artistId)
     {
         var albums = new List<AlbumDto>();

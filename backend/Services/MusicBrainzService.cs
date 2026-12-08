@@ -409,32 +409,7 @@ public class MusicBrainzService
     //Search suggestions
     public async Task<List<SearchResult>> GetSearchResultAsync(string query)
     {
-        var url = $"https://musicbrainz.org/ws/2/artist/?query={query}&fmt=json&limit=5";
-
-        var json = await _httpClient.GetStringAsync(url);
-
-        using var document = JsonDocument.Parse(json);
-
-        var artists = document.RootElement.GetProperty("artists");
-
-        var searchResults = new List<SearchResult>();
-
-        foreach (var artist in artists.EnumerateArray())
-        {
-            var artistId = artist.GetProperty("id").GetString();
-            var artistName = artist.GetProperty("name").GetString();
-            var artistType = artist.GetProperty("type").GetString();
-
-            searchResults.Add(new SearchResult
-            {
-                Id = artistId,
-                Name = artistName,
-                Type = artistType
-
-            });
-        }
-
-        return searchResults;
+        return await _repository.SearchArtistAsync(query);
     }
 
 }

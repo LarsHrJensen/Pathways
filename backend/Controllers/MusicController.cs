@@ -11,6 +11,7 @@ public class MusicController : ControllerBase
     private readonly MusicBrainzService _musicBrainzService;
     private readonly WikidataService _wikidataService;
 
+
     public MusicController(MusicBrainzService musicBrainzService, WikidataService wikidataService)
     {
         _musicBrainzService = musicBrainzService;
@@ -155,18 +156,9 @@ public class MusicController : ControllerBase
     [HttpGet("search/{query}")]
     public async Task<IActionResult> GetSearchResult(string query)
     {
-        try
-        {
-            var result = await _musicBrainzService.GetSearchResultAsync(query);
-            return Ok(result);
-        }
-        catch (HttpRequestException)
-        {
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                "Music search is temporarily unavailable."
-            );
-        }
+        var result = await _musicBrainzService.GetSearchResultAsync(query);
+
+        return Ok(result);
     }
 
 }
